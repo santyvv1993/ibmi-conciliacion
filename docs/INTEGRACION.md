@@ -1,5 +1,11 @@
 # Módulo 2 — Integración: REST, JSON y XML desde IBM i
 
+> **Superado por `MOTOR-INTEGRACION.md`.** Este documento define el terreno técnico
+> (qué funciones trae el motor, qué se puede y qué no); el diseño vigente del módulo 2 es
+> el motor parametrizable, porque el objetivo no es saber llamar a una API sino que cada
+> integración nueva sea configuración. Se conserva por las piezas técnicas y por el
+> registro del riesgo de salida HTTP.
+
 Diseño aprobado antes de escribir el código. Se implementa **después** de que el módulo 1
 (conciliación) compile, para depurar una cosa por vez y reusar los patrones que ya
 funcionen.

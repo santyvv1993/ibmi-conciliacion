@@ -30,6 +30,13 @@ Para cada movimiento de A, en este orden:
 El resultado va a `CONCILIA` con el tipo de match y los deltas, para poder explicar cada
 diferencia en vez de solo contarlas.
 
+## Módulo 2 — motor de integración (diseñado, sin código todavía)
+
+`docs/MOTOR-INTEGRACION.md`: un solo programa genérico ejecuta lo que dicen cuatro tablas
+de configuración (a dónde ir, con qué credencial, qué campos manda, qué campos lee). Dar de
+alta una integración nueva son tres `INSERT`, no un programa nuevo. La prueba de que sirve
+es dar de alta la segunda interfaz sin tocar una línea de RPG.
+
 ## Estructura
 
 ```
