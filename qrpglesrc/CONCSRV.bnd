@@ -1,0 +1,16 @@
+/* -------------------------------------------------------------------------
+   CONCSRV.BND — binder language del service program CONCSRV
+   Tipo de miembro: BND   (source file QSRVSRC)
+
+   SIGNATURE('CONC0001') congela la firma. Mientras no se toquen los nombres
+   ni los parámetros de los procedimientos exportados, se pueden AGREGAR
+   exportaciones (como CONCILIAR_V2) sin romper a los programas ya compilados.
+
+   Si algún día hay que CAMBIAR la firma de un procedimiento existente, no se
+   edita esta entrada: se agrega un STRPGMEXP nuevo con SIGNATURE('CONC0002')
+   y se deja el anterior para los llamadores viejos.
+   ------------------------------------------------------------------------- */
+STRPGMEXP PGMLVL(*CURRENT) LVLCHECK(*NO) SIGNATURE('CONC0001')
+  EXPORT SYMBOL('CONCILIAR')
+  EXPORT SYMBOL('CONCILIAR_V2')
+ENDPGMEXP

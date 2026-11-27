@@ -1,0 +1,28 @@
+/* =========================================================================
+   CONCBATCH — driver batch de la conciliación
+   Llama a las dos versiones del service program y deja el resultado en el
+   job log (SNDPGMMSG). Sirve para el video: se ve correr en verde.
+   ========================================================================= */
+             PGM
+
+             DCL        VAR(&NDIAS) TYPE(*INT) LEN(4) VALUE(1)
+             DCL        VAR(&TOL) TYPE(*DEC) LEN(5 2) VALUE(5.00)
+             DCL        VAR(&PROC) TYPE(*INT) LEN(4)
+             DCL        VAR(&DIF) TYPE(*INT) LEN(4)
+             DCL        VAR(&CP) TYPE(*CHAR) LEN(10)
+             DCL        VAR(&CD) TYPE(*CHAR) LEN(10)
+
+/* --- versión 1: 5 % fijo --- */
+             CALLPRC    PRC('CONCILIAR') PARM(&NDIAS) RTNVAL(&PROC)
+             CHGVAR     VAR(&CP) VALUE(&PROC)
+             SNDPGMMSG  MSG('v1: procesados' *CAT &CP)
+
+/* --- versión 2: el porcentaje entra por parámetro --- */
+             CALLPRC    PRC('CONCILIAR_V2') PARM(&NDIAS &TOL &DIF) +
+                          RTNVAL(&PROC)
+             CHGVAR     VAR(&CP) VALUE(&PROC)
+             CHGVAR     VAR(&CD) VALUE(&DIF)
+             SNDPGMMSG  MSG('v2: procesados' *CAT &CP)
+             SNDPGMMSG  MSG('v2: diferencias' *CAT &CD)
+
+             ENDPGM
