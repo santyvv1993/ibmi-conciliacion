@@ -1,0 +1,7 @@
+             PGM        PARM(&ENTORNO &PGM)
+             DCL        VAR(&ENTORNO) TYPE(*CHAR) LEN(10)
+             DCL        VAR(&PGM) TYPE(*CHAR) LEN(10)
+             ADDLIBLE   LIB(&ENTORNO) POSITION(*FIRST)
+             MONMSG     MSGID(CPF2103)
+             CALL       PGM(&PGM)
+             ENDPGM

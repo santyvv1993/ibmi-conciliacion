@@ -10,7 +10,7 @@
    edita esta entrada: se agrega un STRPGMEXP nuevo con SIGNATURE('CONC0002')
    y se deja el anterior para los llamadores viejos.
    ------------------------------------------------------------------------- */
-STRPGMEXP PGMLVL(*CURRENT) LVLCHECK(*NO) SIGNATURE('CONC0001')
+STRPGMEXP PGMLVL(*CURRENT) SIGNATURE('CONC0001')
   EXPORT SYMBOL('CONCILIAR')
   EXPORT SYMBOL('CONCILIAR_V2')
 ENDPGMEXP

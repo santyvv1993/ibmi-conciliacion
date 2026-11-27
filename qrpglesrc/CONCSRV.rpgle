@@ -11,10 +11,10 @@
 // Agregar CONCILIAR_V2 no cambió la firma del service program (CONC0001):
 // los programas compilados contra la v1 siguen corriendo sin recompilarse.
 // ===========================================================================
-ctl-opt dftactgrp(*no) actgrp(*caller) option(*nodebugio);
+ctl-opt main(principal) option(*nodebugio) alwnull(*usrctl);
+
 
 // --- variables globales del módulo (para el SQL embebido) -------------------
-dcl-s SQLCODE    int(10);
 dcl-s gIdA       int(10);
 dcl-s gIdB       int(10);
 dcl-s gTarjeta   char(16);
@@ -27,12 +27,12 @@ dcl-s gDeltaDias int(10);
 dcl-s gDeltaMon  packed(11:2);
 dcl-s gTipo      char(12);
 dcl-s gProc      int(10);
+dcl-s gError     char(60);
 
 // --- archivo de entrada, acceso nativo por clave ----------------------------
-dcl-f TARJ_A usage(*input) keyed;
+dcl-f TARJ_A usage(*input) keyed usropn;
 
-dcl-ds dsA likerec(TARJ_A : *input);
-end-ds;
+dcl-ds dsA likerec(TARJA : *input);
 
 // ===========================================================================
 // CONCILIAR — versión 1: 5 % fijo, devuelve cuántos movimientos procesó
@@ -75,7 +75,11 @@ dcl-proc ejecutar;
   end-pi;
 
   gProc = 0;
-  pDif  = 0;
+  pDif  = -1;
+  gError = '';
+
+  monitor;
+  open TARJ_A;
 
   // 1. punto de partida limpio
   exec sql delete from CONCILIA ;
@@ -105,7 +109,7 @@ dcl-proc ejecutar;
                 and MONTO   = :gMonto
                 and ESTADO  = 'P'
               fetch first row only ;
-    if SQLCODE = 0;
+    if gIdB > 0;
       gTipo = 'EXACTO';
     else;
       // 4. match por tolerancia de días (mismo monto)
@@ -117,7 +121,7 @@ dcl-proc ejecutar;
                   and ESTADO  = 'P'
                   and abs(DAYS(FECHA) - DAYS(:gFecha)) <= :pDias
                 fetch first row only ;
-      if SQLCODE = 0;
+      if gIdB > 0;
         gTipo      = 'TOLERANCIA';
         gDeltaDias = %diff(gFechaB : gFecha : *days);
       else;
@@ -129,7 +133,7 @@ dcl-proc ejecutar;
                     and ESTADO  = 'P'
                     and abs(MONTO - :gMonto) <= (abs(:gMonto) * :pTolPct / 100)
                   fetch first row only ;
-        if SQLCODE = 0;
+        if gIdB > 0;
           gTipo      = 'DIFUSA';
           gDeltaDias = %diff(gFechaB : gFecha : *days);
           gDeltaMon  = gMontoB - gMonto;
@@ -163,5 +167,30 @@ dcl-proc ejecutar;
              from CONCILIA
             where TIPO in ('TOLERANCIA', 'DIFUSA', 'SIN_PAR_A', 'SIN_PAR_B') ;
 
+  close TARJ_A;
+
+  on-error;
+    gError = 'status ' + %char(%status);
+    regitrarError();
+
+  endmon;
+
   return gProc;
+end-proc;
+
+// ===========================================================================
+// regitrarError - deja el motivo en CONCERR para poder diagnosticar
+// ===========================================================================
+dcl-proc regitrarError;
+  exec sql insert into CONCERR (STATUS_RPG, SQLCODE_V, DETALLE)
+         values(:gError, 0, 'error en ejecutar') ;
+end-proc;
+
+// ===========================================================================
+// principal — el modulo se enlaza en un service program y esto nunca corre,
+// pero el compilador exige un punto de entrada que sepa terminar.
+// ===========================================================================
+dcl-proc principal;
+  *inlr = *on;
+  return;
 end-proc;

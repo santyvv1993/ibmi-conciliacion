@@ -1,154 +1,142 @@
-# Hoja de comandos — de cero a verlo correr en PUB400
+# Hoja de comandos — cómo se compila y corre de verdad
 
-Todo se corre desde una sesión 5250 en el servidor público. `MILLIB` es tu biblioteca
-personal (la que crea PUB400 con tu perfil); abajo se usa `SANTYVV1` como ejemplo.
+Esto ya no es teoría: es la secuencia que se ejecutó en PUB400 el 27-nov-2026 y dejó los
+números que se esperaban. Cada comando de acá salió de un error real corregido.
 
-> **Nada de esto está compilado todavía.** La primera pasada va a dar errores y se corrigen
-> acá mismo: cada uno que aparezca se anota al final del archivo para que el repo quede
-> reproducible.
+## 0. Por qué no se usa FTP ni el terminal
 
----
+PUB400 tiene el puerto 21 abierto pero **no acepta `QUOTE RCMD`**, así que por FTP no se
+pueden ejecutar comandos. Sí están abiertos los servidores nativos de IBM i (8476 comandos,
+8475 base de datos, 8471 signon, 8473 archivos). Por eso todo se maneja con **JTOpen
+(jt400)**, la librería oficial de IBM en Java: `tools/pub400.py` para FTP y
+`tools/Pub400.java` para comandos, SQL e IFS.
 
-## 1. Preparar la biblioteca y los source files
-
-```
-CHGCURLIB   SANTYVV1
-CRTSRCPF    FILE(QRPGLESRC) RCDLEN(112) TEXT('Fuentes RPGLE')
-CRTSRCPF    FILE(QCLSRC)    RCDLEN(112) TEXT('Fuentes CL')
-CRTSRCPF    FILE(QCPYSRC)   RCDLEN(112) TEXT('Copias y prototipos')
-CRTSRCPF    FILE(QSQLSRC)   RCDLEN(112) TEXT('Scripts SQL')
-CRTSRCPF    FILE(QSRVSRC)   RCDLEN(112) TEXT('Binder language')
-```
-
-## 2. Subir los fuentes
-
-**Camino corto (ACS):** en *Integrated File System* arrastrás los archivos del repo a
-`/home/SANTYVV1/`, y después un `CPYFRMSTMF` por miembro:
+## 1. Preparar la biblioteca
 
 ```
-CPYFRMSTMF  FROMSTMF('/home/SANTYVV1/CONCSRV.rpgle') +
-              TOMBR('/QSYS.LIB/SANTYVV1.LIB/QRPGLESRC.FILE/CONCSRV.MBR') +
-              MBROPT(*REPLACE) CVTDTA(*AUTO)
+CRTSRCPF FILE(SANTYVV1/QRPGLESRC) RCDLEN(112)
+CRTSRCPF FILE(SANTYVV1/QCLSRC)    RCDLEN(112)
+CRTSRCPF FILE(SANTYVV1/QCPYSRC)   RCDLEN(112)
+CRTSRCPF FILE(SANTYVV1/QSRVSRC)   RCDLEN(112)
 ```
 
-Igual para `CONCPROTO.rpgle`, `TESTV1.rpgle`, `TESTV2.rpgle` → `QRPGLESRC`;
-`CONCSRV.bnd` → `QSRVSRC`; `CONCBATCH.clle` → `QCLSRC`;
-`01-esquema.sql` → `QSQLSRC/ESQUEMA`; `02-datos.sql` → `QSQLSRC/DATOS`.
-
-**Alternativa sin ACS:** con un emulador que soporte FTP, subir a `/home/SANTYVV1/` y usar
-el mismo `CPYFRMSTMF`. O crear el miembro con `ADDPFM` y pegarlo dentro con SEU.
-
-## 3. Crear las tablas (antes de compilar: el precompilador SQL las necesita)
+## 2. Las tablas (primero: el precompilador SQL las necesita)
 
 ```
-RUNSQLSTM   SRCFILE(QSQLSRC) SRCMBR(ESQUEMA) COMMIT(*NONE)
-RUNSQLSTM   SRCFILE(QSQLSRC) SRCMBR(DATOS)   COMMIT(*NONE)
+java -cp "jt400.jar;." Pub400 sqlfile sql/01-esquema.sql
+java -cp "jt400.jar;." Pub400 sqlfile sql/02-datos.sql
 ```
 
-## 4. Compilar el service program
+Las tablas creadas por SQL son *null-capable*, y eso obliga a `alwnull(*usrctl)` en el
+programa que las lee con I/O nativo.
+
+## 3. El miembro de copia y el binder: por SQL, no por CPYFRMSTMF
+
+`CPYFRMSTMF` **no parte por fin de línea** en este sistema: mete todo en registros de 92
+bytes y el fuente llega destrozado (66 registros para un archivo de 215 líneas). Los
+miembros de copia y de binder se cargan línea por línea:
 
 ```
-CRTSQLRPGI  OBJ(SANTYVV1/CONCSRV) SRCFILE(SANTYVV1/QRPGLESRC) +
-              SRCMBR(CONCSRV) OBJTYPE(*MODULE) COMMIT(*NONE) DBGVIEW(*LIST)
-CRTSRVPGM   SRVPGM(SANTYVV1/CONCSRV) MODULE(SANTYVV1/CONCSRV) +
-              EXPORT(*SRCFILE) SRCFILE(SANTYVV1/QSRVSRC) SRCMBR(CONCSRV) +
-              TEXT('Motor de conciliacion')
+java -cp "jt400.jar;." Pub400 srcmember qrpglesrc/CONCPROTO.rpgle QCPYSRC CONCPROTO
+java -cp "jt400.jar;." Pub400 srcmember qrpglesrc/CONCSRV.bnd     QSRVSRC CONCSRV
 ```
 
-Si el compilador no encuentra `QCPYSRC`, revisar la librería: `/copy QCPYSRC,CONCPROTO`
-se resuelve por lista de librerías, así que `CHGCURLIB SANTYVV1` (o `ADDLIBLE SANTYVV1`)
-tiene que estar hecho.
+## 4. Compilar el service program — directo desde el IFS
 
-## 5. Compilar los dos llamadores
-
-```
-CRTSQLRPGI  OBJ(SANTYVV1/TESTV1) SRCFILE(SANTYVV1/QRPGLESRC) SRCMBR(TESTV1) +
-              OBJTYPE(*MODULE) COMMIT(*NONE) DBGVIEW(*LIST)
-CRTPGM      PGM(SANTYVV1/TESTV1) MODULE(SANTYVV1/TESTV1) +
-              BNDSRVPGM(SANTYVV1/CONCSRV)
-
-CRTSQLRPGI  OBJ(SANTYVV1/TESTV2) SRCFILE(SANTYVV1/QRPGLESRC) SRCMBR(TESTV2) +
-              OBJTYPE(*MODULE) COMMIT(*NONE) DBGVIEW(*LIST)
-CRTPGM      PGM(SANTYVV1/TESTV2) MODULE(SANTYVV1/TESTV2) +
-              BNDSRVPGM(SANTYVV1/CONCSRV)
-```
-
-## 6. Compilar y correr el batch
+`SRCSTMF` evita el miembro intermedio. Dos detalles del CCSID: el archivo tiene que estar
+etiquetado como UTF-8 (`CHGATR ... ATR(*CCSID) VALUE(1208)`) y el compilador necesita
+`CVTCCSID(37)` porque exige un EBCDIC de destino. `DFTRDBCOL` cualifica las tablas del SQL
+estático, así el programa funciona sin depender de la lista de librerías.
 
 ```
-CRTCLMOD    MODULE(SANTYVV1/CONCBATCH) SRCFILE(SANTYVV1/QCLSRC) +
-              SRCMBR(CONCBATCH)
-CRTPGM      PGM(SANTYVV1/CONCBATCH) MODULE(SANTYVV1/CONCBATCH) +
-              BNDSRVPGM(SANTYVV1/CONCSRV)
-
-CALL        PGM(SANTYVV1/TESTV1)
-CALL        PGM(SANTYVV1/TESTV2)
-CALL        PGM(SANTYVV1/CONCBATCH)
-DSPJOBLOG
+CHGATR OBJ('/home/SANTYVV/CONCSRV.rpgle') ATR(*CCSID) VALUE(1208)
+CRTSQLRPGI OBJ(SANTYVV1/CONCSRV) SRCSTMF('/home/SANTYVV/CONCSRV.rpgle') +
+             OBJTYPE(*MODULE) COMMIT(*NONE) DBGVIEW(*LIST) +
+             CVTCCSID(37) DFTRDBCOL(SANTYVV1)
+CRTSRVPGM  SRVPGM(SANTYVV1/CONCSRV) MODULE(SANTYVV1/CONCSRV) +
+             EXPORT(*SRCFILE) SRCFILE(SANTYVV1/QSRVSRC) SRCMBR(CONCSRV)
 ```
+
+En el binder, `LVLCHECK(*NO)` **no se permite en el nivel `*CURRENT`** — solo en `*PRV`.
+
+## 5. Los dos llamadores
+
+```
+CRTSQLRPGI OBJ(SANTYVV1/TESTV1) SRCSTMF('/home/SANTYVV/TESTV1.rpgle') OBJTYPE(*MODULE) +
+             COMMIT(*NONE) CVTCCSID(37) DFTRDBCOL(SANTYVV1)
+CRTPGM     PGM(SANTYVV1/TESTV1) MODULE(SANTYVV1/TESTV1) BNDSRVPGM(SANTYVV1/CONCSRV) ACTGRP(*NEW)
+```
+
+Igual para TESTV2. `ACTGRP` va en `CRTPGM`, **no** en el `ctl-opt` del módulo (RNF1324).
+
+## 6. El envoltorio y la ejecución
+
+Los programas que abren archivos por I/O nativo resuelven el archivo por la lista de
+librerías **del trabajo**, no al compilar. Por eso se ejecuta a través de `CONCENV`, que
+hace `ADDLIBLE` y después llama:
+
+```
+CRTBNDCL PGM(SANTYVV1/CONCENV) SRCSTMF('/home/SANTYVV/CONCENV.clle')
+CALL     PGM(SANTYVV1/CONCENV) PARM(SANTYVV1 TESTV1)
+CALL     PGM(SANTYVV1/CONCENV) PARM(SANTYVV1 TESTV2)
+```
+
+`DSPLY` **no funciona en un trabajo batch**: los programas dejan su resultado en `CONCRUN`.
 
 ## 7. Ver el resultado
 
-Con `STRSQL` (o *Run SQL Scripts* de ACS):
-
 ```sql
-SELECT TIPO, COUNT(*) AS CANTIDAD
-  FROM CONCILIA
- GROUP BY TIPO
- ORDER BY TIPO;
+SELECT VERSION, PROCESADOS, DIFERENCIAS FROM CONCRUN ORDER BY ID;
 
--- el detalle de lo que no fue exacto, con el motivo
-SELECT c.TIPO, c.ID_A, c.ID_B, c.DELTA_DIAS, c.DELTA_MONTO
-  FROM CONCILIA c
- WHERE c.TIPO <> 'EXACTO';
+SELECT TIPO, COUNT(*) AS CANTIDAD FROM CONCILIA GROUP BY TIPO ORDER BY TIPO;
+
+SELECT TIPO, ID_A, ID_B, DELTA_DIAS, DELTA_MONTO
+  FROM CONCILIA WHERE TIPO <> 'EXACTO' ORDER BY TIPO;
 ```
 
-**Lo que se espera con los datos de prueba** (9 movimientos por lado):
+## 8. Resultado real obtenido (27-nov-2026)
 
-| TIPO | Cantidad |
+| TIPO | Esperado | Obtenido |
+|---|---|---|
+| EXACTO | 3 | 3 |
+| TOLERANCIA | 2 | 2 |
+| DIFUSA | 2 | 2 |
+| SIN_PAR_A | 2 | 2 |
+| SIN_PAR_B | 2 | 2 |
+
+Y las dos versiones conviviendo: `v1` procesó 9, `v2` procesó 9 y reportó 8 diferencias,
+con `TESTV1` compilado **antes** de que existiera `CONCILIAR_V2`.
+
+## 9. Borrar todo al terminar
+
+```
+DLTPGM PGM(SANTYVV1/CONCENV)
+DLTPGM PGM(SANTYVV1/TESTV1)
+DLTPGM PGM(SANTYVV1/TESTV2)
+DLTSRVPGM SRVPGM(SANTYVV1/CONCSRV)
+DLTMOD MODULE(SANTYVV1/CONCSRV)
+DLTMOD MODULE(SANTYVV1/TESTV1)
+DLTMOD MODULE(SANTYVV1/TESTV2)
+DLTF FILE(SANTYVV1/TARJ_A)
+DLTF FILE(SANTYVV1/TARJ_B)
+DLTF FILE(SANTYVV1/CONCILIA)
+DLTF FILE(SANTYVV1/CONCERR)
+DLTF FILE(SANTYVV1/CONCRUN)
+DLTF FILE(SANTYVV1/LISTING)
+```
+
+## Errores encontrados y su causa
+
+| Mensaje | Causa real |
 |---|---|
-| EXACTO | 3 |
-| TOLERANCIA | 2 |
-| DIFUSA | 2 |
-| SIN_PAR_A | 2 |
-| SIN_PAR_B | 2 |
-
-## 8. La prueba que importa (no recompilar TESTV1)
-
-```
-CALL PGM(SANTYVV1/TESTV1)
-```
-
-Sigue funcionando **después** de que CONCSRV ganó `CONCILIAR_V2`, porque la firma
-`CONC0001` no cambió y `TESTV1` se compiló antes. Eso es lo que se muestra en el video:
-el programa viejo corriendo al lado de la función nueva.
-
-Para ver el contraste, en `CONCSRV.bnd` se cambia `SIGNATURE('CONC0001')` por
-`SIGNATURE('CONC0002')` y se recrea el service program: ahí `TESTV1` deja de funcionar
-(`CPF3CF2` — error de firma). Es el recordatorio de qué es lo que rompe: **cambiar los
-parámetros de algo que ya se exportó**, no agregar cosas nuevas.
-
-## 9. Borrar todo al terminar (el servidor es de otro)
-
-```
-DLTPGM      PGM(SANTYVV1/CONCBATCH)
-DLTPGM      PGM(SANTYVV1/TESTV1)
-DLTPGM      PGM(SANTYVV1/TESTV2)
-DLTSRVPGM   SRVPGM(SANTYVV1/CONCSRV)
-DLTMOD      MODULE(SANTYVV1/CONCSRV)
-DLTMOD      MODULE(SANTYVV1/CONCBATCH)
-DLTF        FILE(SANTYVV1/TARJ_A)
-DLTF        FILE(SANTYVV1/TARJ_B)
-DLTF        FILE(SANTYVV1/CONCILIA)
-DSPLIB      LIB(SANTYVV1)
-```
-
-Los source files con los fuentes pueden quedarse o borrarse: los fuentes viven en GitHub.
-La regla del servidor es dejarlo como estaba; el video y el repo son la evidencia, no la
-máquina.
-
----
-
-## Errores encontrados al compilar
-
-_(se anota acá cada uno; todavía vacío)_
+| RNF3551 "No se espera END-XX" | `end-ds` en línea aparte después de `likerec` |
+| RNF3315 "Nombre ya definido" | `dcl-s SQLCODE`: lo define el precompilador |
+| RNF7595 "DSA no incluye un subcampo" | tabla SQL null-capable → falta `alwnull(*usrctl)` |
+| RNF1324 "DFTACTGRP/ACTGRP no permitidas" | son de `CRTPGM`, no del módulo |
+| RNF7023 "no puede determinar cómo finalizar" | módulo sin `main()` |
+| RNF7016 "longitud superior al máximo" | `DSPLY` admite 52 caracteres |
+| SQL0312 "Variable SQLCODE no definible" | dentro de un subprocedimiento hay que usar el SQLCA |
+| CPF5D05 "no se ha creado el programa de servicio" | `LVLCHECK` en el nivel `*CURRENT` |
+| CPD0043 "LEVLPROMT no válido" | no existe en V7R5 |
+| CPD0017 "comentario no terminado" | fuente CL con acentos leído sin conversión |
+| CEE9901 en el CALL | `DSPLY` en trabajo batch |

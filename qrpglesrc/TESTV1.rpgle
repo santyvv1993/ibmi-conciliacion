@@ -1,21 +1,20 @@
 **free
 // ===========================================================================
-// TESTV1 — programa compilado contra la versión 1 del service program
+// TESTV1 - programa compilado contra la version 1 del service program
 //
-// No sabe que existe CONCILIAR_V2. Si mañana CONCSRV suma procedimientos,
-// este programa sigue corriendo igual: la firma CONC0001 no cambió.
+// No sabe que existe CONCILIAR_V2. Deja el resultado en CONCRUN para poder
+// verlo con SQL (DSPLY no funciona en un trabajo batch).
 // ===========================================================================
-ctl-opt dftactgrp(*no) actgrp(*caller) option(*nodebugio);
+ctl-opt option(*nodebugio);
 
 /copy QCPYSRC,CONCPROTO
 
 dcl-s nProcesados int(10);
-dcl-s msg         char(80);
 
 nProcesados = CONCILIAR(1);
 
-msg = 'TESTV1 (v1): procesados ' + %char(nProcesados);
-dsply msg;
+exec sql insert into CONCRUN (VERSION, PROCESADOS)
+       values('v1', :nProcesados) ;
 
 *inlr = *on;
 return;
