@@ -134,6 +134,28 @@ demuestra que sabés construir el lugar donde se llaman todas.
 - **Un solo destino por interfaz.** Multi-destino y fan-out son otra pieza; mencionarlo y
   no fingirlo.
 
+## Alcance de la demo (el recorte)
+
+El diseño completo de arriba es el destino; **la pieza de vitrina es su mínimo que aún
+demuestra la tesis**. Si la demo intenta ser el motor entero, no entra en un video de
+treinta segundos ni en una ficha.
+
+| Pieza | En la demo | Fuera, por ahora |
+|---|---|---|
+| `INT_CFG` | Sí — url, método, auth, timeout, reintentos, idempotente, activa | — |
+| Mapeo de salida | Sí — campo, origen, tipo, ruta, obligatorio | Constantes y secuencias |
+| Mapeo de entrada | **No** — la respuesta se lee con `JSON_VALUE` dentro del llamador | Tabla de mapeo de vuelta |
+| Bitácora | Sí — petición, respuesta, código, intento | Duración y métricas |
+| Formatos | Solo JSON | XML |
+| Reintentos | Sin espera configurable | Backoff |
+
+Total: **3 tablas + 1 service program + 1 programa de prueba**, alrededor de 180 líneas.
+Alcanza para grabar la demo que importa —dar de alta la segunda interfaz con `INSERT`— y
+deja el resto como "siguiente iteración" en el README, que es honesto y además se ve bien.
+
+Los tres números que van en la ficha: **3 tablas, 1 programa, una integración nueva en
+minutos sin recompilar.**
+
 ## Orden de implementación
 
 1. Módulo 1 (conciliación) compilando y con los números esperados.
