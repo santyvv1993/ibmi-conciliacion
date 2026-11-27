@@ -125,6 +125,37 @@ DLTF FILE(SANTYVV1/CONCRUN)
 DLTF FILE(SANTYVV1/LISTING)
 ```
 
+
+## Integración HTTP: mandar y leer JSON desde IBM i (verificado)
+
+```
+CRTSQLRPGI OBJ(SANTYVV1/RESTSEND) SRCSTMF('/home/SANTYVV/RESTSEND.rpgle') OBJTYPE(*MODULE) +
+             COMMIT(*NONE) CVTCCSID(37) DFTRDBCOL(SANTYVV1)
+CRTPGM     PGM(SANTYVV1/RESTSEND) MODULE(SANTYVV1/RESTSEND) ACTGRP(*NEW)
+CALL       PGM(SANTYVV1/RESTSEND)
+
+SELECT MOVIMIENTOS, EXACTOS, DIFERENCIAS, ECO FROM RESTLOG ORDER BY ID DESC FETCH FIRST 1 ROWS ONLY;
+```
+
+Resultado: `11 · 3 · 8 · 11` — mandó 11 movimientos y la respuesta trajo 11 de vuelta. PUB400 **sí**
+deja salir a internet; se comprobó con `SYSTOOLS.HTTPGETCLOB` y con `QSYS2.HTTP_POST`.
+
+Tres trampas que costaron la sesión, en orden de aparición:
+
+1. **`SYSTOOLS.HTTPPOSTCLOB` no sirve para JSON.** Esas funciones parsean el cuerpo como XML y con
+   un JSON fallan con `SQL4302 ... "Content is not allowed in prolog"`. Para JSON va
+   **`QSYS2.HTTP_POST(url, cuerpo, opciones)`**, función escalar (usar `VALUES` o `SELECT ... INTO`),
+   donde las opciones son un JSON: `'{"headers":{"Content-Type":"application/json"}}'`.
+2. **Host variables como argumentos no llegan.** Con `qsys2.http_post(:url, :json, :opciones)` la
+   función recibe vacío y el servicio no parsea nada: no hay error, el eco vuelve nulo. Con literales
+   funciona. Solución: armar el JSON **dentro** de la sentencia con `json_object(...)` y dejar como
+   host variable solo el `INTO`. Así el `ECO` volvió 11.
+3. **`json_value` sobre la respuesta guardada en un host variable CLOB devuelve vacío.** Hay que
+   leerlo del resultado de la función, no de una copia.
+
+Para la bitácora, el mensaje enviado se reconstruye con un `json_object` aparte (mismo texto) y se
+guarda en `RESTLOG.ENVIADO`.
+
 ## Errores encontrados y su causa
 
 | Mensaje | Causa real |
