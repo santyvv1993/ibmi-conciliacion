@@ -58,6 +58,26 @@ docs/DISENO.md            por qué así, y qué se rompe si se hace al revés
 trabajo: es normal que salgan dos o tres errores de sintaxis en el primer intento, y cada
 corrección se anota acá para que el repo quede reproducible.
 
+## Estado: compila y corre (verificado)
+
+Corrida real en IBM i 7.5, nueve movimientos por cada lado:
+
+| Tipo | Esperado | Obtenido | Qué significa |
+|---|---|---|---|
+| EXACTO | 3 | **3** | misma tarjeta, misma fecha, mismo monto |
+| TOLERANCIA | 2 | **2** | un día de diferencia entre emisor y red |
+| DIFUSA | 2 | **2** | el monto difiere por comisión o redondeo |
+| SIN_PAR_A | 2 | **2** | existe en el emisor y no en la red |
+| SIN_PAR_B | 2 | **2** | la red lo reporta y el emisor no lo tiene |
+
+Los números estaban escritos antes de compilar: el resultado tenía que dar esto.
+
+Y la prueba del binder: `TESTV1` se compiló cuando `CONCSRV` tenía una sola función, después
+se agregó `CONCILIAR_V2`, y corrió igual — v1 procesó 9, v2 procesó 9 y reportó 8 diferencias.
+
+`COMANDOS.md` tiene la secuencia exacta para repetirlo en unos diez minutos, y al final la
+tabla de los once errores de compilador que aparecieron, cada uno con su causa.
+
 ## Licencia
 
-Código de ejemplo, uso libre. Ningún dato real.
+MIT. Ningún dato real: los movimientos son inventados (tarjetas `451200000000000N`).
